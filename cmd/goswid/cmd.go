@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/hex"
 	"encoding/json"
 	"bytes"
 	"errors"
@@ -35,8 +36,22 @@ type addLicenseCmd struct {
 type addPayloadFileCmd struct {
 	PayloadFileName	string `flag required name:"name" help:"filename that should be added to the payload portion of the CoSWID tag"`
 	PayloadFileVersion string `flag optional name:"version" help:"version of the payload file"`
+	PayloadFileHash string `flag optional name:"hash" help:"file hash as a hex digest, recorded on the payload file entry"`
+	PayloadFileHashAlg string `flag optional name:"hash-alg" default:"sha-256" help:"hash algorithm for --hash (sha-256, sha-384, sha-512, sha3-256, sha3-384, sha3-512)"`
 	InputFile   string `flag required short:"i" name:"input-file" help:"Path to imput files." type:"existingfile"`
 	OutputFile	string `flag required short:"o" name:"output-file" help:"output file, either .json .xml .cbor or .uswid file" type:"path"`
+}
+
+// hashAlgByName maps CoSWID hash-algorithm names to the swid algorithm IDs.
+// swid models the full IANA registry but keeps its own name map unexported, so
+// list the digests goswid actually accepts here using the exported constants.
+var hashAlgByName = map[string]uint64{
+	"sha-256":  swid.Sha256,
+	"sha-384":  swid.Sha384,
+	"sha-512":  swid.Sha512,
+	"sha3-256": swid.Sha3_256,
+	"sha3-384": swid.Sha3_384,
+	"sha3-512": swid.Sha3_512,
 }
 
 type convertCmd struct {
@@ -104,8 +119,20 @@ func (a *addPayloadFileCmd) Run() error {
 	//f.Root = root
 	//f.Size = &size
 	f.FileVersion = a.PayloadFileVersion
-	//f.Hash.HashAlgID = hashAlgID
-	//f.Hash.HashValue = hashValue
+	if a.PayloadFileHash != "" {
+		algID, ok := hashAlgByName[a.PayloadFileHashAlg]
+		if !ok {
+			return fmt.Errorf("unknown --hash-alg %q", a.PayloadFileHashAlg)
+		}
+		digest, err := hex.DecodeString(strings.TrimSpace(a.PayloadFileHash))
+		if err != nil {
+			return fmt.Errorf("--hash is not valid hex: %w", err)
+		}
+		f.Hash = &swid.HashEntry{}
+		if err := f.Hash.Set(algID, digest); err != nil {
+			return fmt.Errorf("invalid %s hash: %w", a.PayloadFileHashAlg, err)
+		}
+	}
 	if utag.Identities[0].Payload == nil {
 		utag.Identities[0].Payload = swid.NewPayload()
 	}
