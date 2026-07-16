@@ -163,8 +163,9 @@ func (p *printCmd) Run() error {
 	return nil
 }
 
-func (g *generateTagIDCmd) Run() {
+func (g *generateTagIDCmd) Run() error {
 	fmt.Println(uuid.NewSHA1(uuid.NameSpaceDNS, []byte(g.UuidgenName)))
+	return nil
 }
 
 func recursivePlantUML(stringBuilder *strings.Builder, beenThere []bool, uid *uswid.UswidSoftwareIdentity, i int) {
